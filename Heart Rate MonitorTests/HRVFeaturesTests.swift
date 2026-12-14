@@ -1,8 +1,3 @@
-//
-//  HRVFeaturesTests.swift
-//  Heart Rate MonitorTests
-//
-
 import XCTest
 @testable import Heart_Rate_Monitor
 
@@ -105,19 +100,16 @@ final class HRVFeaturesTests: XCTestCase {
         "sd_ratio": 3.0590915081928616,
     ]
 
-    // Encoding is what the API actually receives, so this checks the wire names the
-    // model indexes by, not just the arithmetic.
     private func computedFeatures(for rr: [Double] = HRVFeaturesTests.rrMilliseconds) throws -> [String: Double] {
-        let request = try XCTUnwrap(HRVFeatures.compute(rrMilliseconds: rr))
-        let encoded = try JSONEncoder().encode(request)
-        return try JSONDecoder().decode([String: Double].self, from: encoded)
+        let measurement = try XCTUnwrap(HRVFeatures.compute(rrMilliseconds: rr))
+        return Dictionary(uniqueKeysWithValues: measurement.values.map { ($0.rawValue, $1) })
     }
 
     private func assertMatchesPipeline(_ rr: [Double], _ golden: [String: Double]) throws {
         let actual = try computedFeatures(for: rr)
         for name in golden.keys.sorted() {
             let expected = try XCTUnwrap(golden[name])
-            let value = try XCTUnwrap(actual[name], "\(name) missing from the request")
+            let value = try XCTUnwrap(actual[name], "\(name) missing from the measurement")
             XCTAssertEqual(value, expected, accuracy: abs(expected) * 1e-9 + 1e-12, name)
         }
     }
@@ -131,7 +123,7 @@ final class HRVFeaturesTests: XCTestCase {
         try assertMatchesPipeline(Self.longRRMilliseconds, Self.longExpected)
     }
 
-    func testRequestCarriesExactlyTheModelsFeatures() throws {
+    func testMeasurementCarriesExactlyTheModelsFeatures() throws {
         XCTAssertEqual(Set(try computedFeatures().keys), Set(Self.expected.keys))
     }
 
@@ -139,8 +131,7 @@ final class HRVFeaturesTests: XCTestCase {
         XCTAssertNil(HRVFeatures.compute(rrMilliseconds: Array(Self.rrMilliseconds.prefix(20))))
     }
 
-    // The whole extraction runs on the main thread the moment a measurement ends.
-    func testExtractionIsFastEnoughToRunOnTheMainThread() {
+    func testExtractionPerformance() {
         measure { _ = HRVFeatures.compute(rrMilliseconds: Self.longRRMilliseconds) }
     }
 }

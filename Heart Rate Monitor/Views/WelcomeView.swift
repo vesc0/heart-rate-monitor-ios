@@ -33,7 +33,7 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Label("Quick daily heart checks", systemImage: "heart.fill")
                     Label("Monthly stats for heart rate and stress", systemImage: "chart.line.uptrend.xyaxis")
-                    Label("AI stress estimation", systemImage: "brain.head.profile")
+                    Label("On-device stress estimates", systemImage: "brain.head.profile")
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.92))

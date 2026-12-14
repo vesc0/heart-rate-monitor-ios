@@ -1,8 +1,3 @@
-//
-//  PPGCaptureSession.swift
-//  Heart Rate Monitor
-//
-
 import AVFoundation
 
 // Fingertip PPG capture: rear camera plus torch, reporting the mean red level of

@@ -1,15 +1,9 @@
-//
-//  HistoryView.swift
-//  Heart Rate Monitor
-//
-//  Created by Vesco on 9/2/25.
-//
-
 import SwiftUI
 import Charts
 
 struct HistoryView: View {
     @ObservedObject var vm: HeartRateViewModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var selectedEntries = Set<HeartRateEntry.ID>()
     @State private var isSelectionMode = false
     @State private var metricMode: HistoryMetric = .heartRate
@@ -56,8 +50,7 @@ struct HistoryView: View {
             }
         }
         entries.sort { $0.date > $1.date }
-        vm.log = entries
-        vm.saveData()
+        vm.seedDemoEntries(entries)
     }
     #endif
 
@@ -327,92 +320,32 @@ struct HistoryView: View {
                         if !pagedLog.isEmpty {
                             Section {
                                 ForEach(pagedLog) { entry in
-                                    HStack(spacing: 12) {
-                                        if isSelectionMode {
-                                            Image(systemName: selectedEntries.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                                                .foregroundColor(selectedEntries.contains(entry.id) ? .accentColor : .gray)
+                                    measurementRow(for: entry)
+                                        .padding(.vertical, 14)
+                                        .padding(.horizontal, 16)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .frame(minHeight: 84)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(heartRateBackgroundColor(for: entry.bpm))
+                                        )
+                                        .listRowBackground(Color.clear)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            if isSelectionMode {
+                                                if selectedEntries.contains(entry.id) {
+                                                    selectedEntries.remove(entry.id)
+                                                } else {
+                                                    selectedEntries.insert(entry.id)
+                                                }
+                                            } else {
+                                                detailedMeasurement = entry
+                                            }
                                         }
-
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                            Image(systemName: "heart.fill")
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.red)
-                                            Text("\(entry.bpm)")
-                                                .font(.title2.weight(.black))
-                                                .foregroundStyle(heartRateValueColor(for: entry.bpm))
-                                            Text("BPM")
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(.secondary)
+                                        .onAppear {
+                                            loadMoreIfNeeded(currentItem: entry)
                                         }
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.8)
-                                        if let stress = entry.stressLevel {
-                                            Text(stressDisplayText(for: stress))
-                                                .font(.caption)
-                                                .fontWeight(.medium)
-                                                .foregroundColor(stressColor(for: stress))
-                                        }
-                                    }
-
-                                    Spacer(minLength: 2)
-
-                                    if let state = entry.activityState {
-                                        HStack(spacing: 3) {
-                                            Image(systemName: activityStateIcon(for: state))
-                                            Text(state.displayName)
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.8)
-                                        }
-                                        .font(.caption)
-                                        .fontWeight(.semibold)
-                                        .foregroundColor(activityStateColor(for: state))
-                                    }
-
-                                    Spacer(minLength: 2)
-
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "calendar")
-                                                .foregroundStyle(.secondary)
-                                            Text(entry.date, format: .dateTime.month(.abbreviated).day().year())
-                                        }
-                                        .font(.caption)
-
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "clock")
-                                                .foregroundStyle(.secondary)
-                                            Text(entry.date, style: .time)
-                                        }
-                                        .font(.caption)
-                                        .foregroundColor(.gray)
-                                    }
                                 }
-                                .padding(.vertical, 14)
-                                .padding(.horizontal, 24)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(minHeight: 84)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(heartRateBackgroundColor(for: entry.bpm))
-                                )
-                                .listRowBackground(Color.clear)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    if isSelectionMode {
-                                        if selectedEntries.contains(entry.id) {
-                                            selectedEntries.remove(entry.id)
-                                        } else {
-                                            selectedEntries.insert(entry.id)
-                                        }
-                                    } else {
-                                        detailedMeasurement = entry
-                                    }
-                                }
-                                .onAppear {
-                                    loadMoreIfNeeded(currentItem: entry)
-                                }
-                            }
                             .onDelete { offsets in
                                 let toDelete = Set(offsets.map { pagedLog[$0].id })
                                 vm.deleteEntries(ids: toDelete)
@@ -548,14 +481,76 @@ private extension HistoryView {
         return df.string(from: date)
     }
 
-    func stressColor(for pct: Int) -> Color {
-        if pct >= 70 { return .red }
-        if pct >= 40 { return .orange }
-        return .green
-    }
+    func measurementRow(for entry: HeartRateEntry) -> some View {
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
 
-    func stressDisplayText(for pct: Int) -> String {
-        "\(pct)% stressed"
+        return HStack(spacing: 8) {
+            if isSelectionMode {
+                Image(systemName: selectedEntries.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selectedEntries.contains(entry.id) ? Color.accentColor : Color.gray)
+            }
+
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: "heart.fill")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.red)
+                        Text("\(entry.bpm)")
+                            .font(.title2.weight(.black))
+                            .foregroundStyle(heartRateValueColor(for: entry.bpm))
+                        Text("BPM")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let stress = entry.stressLevel {
+                        let percentage = (Double(stress) / 100).formatted(.percent.precision(.fractionLength(0)))
+                        let band = entry.stressEstimate?.band ?? StressBand(percentage: Double(stress))
+                        Text("Stress \(percentage)")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(band.color)
+                            .accessibilityLabel(Text("Estimated stress \(percentage)"))
+                    }
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+
+                VStack {
+                    if let state = entry.activityState {
+                        Label {
+                            Text(state.displayName)
+                        } icon: {
+                            Image(systemName: activityStateIcon(for: state))
+                        }
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(activityStateColor(for: state))
+                    }
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: isStacked ? .leading : .center)
+
+                VStack(alignment: isStacked ? .leading : .trailing, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar")
+                            .foregroundStyle(.secondary)
+                        Text(entry.date, format: .dateTime.month(.abbreviated).day().year())
+                    }
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                        Text(entry.date, style: .time)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .font(.caption)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: isStacked ? .leading : .trailing)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
     }
 
     func activityStateIcon(for state: MeasurementState) -> String {
@@ -947,15 +942,25 @@ private struct MeasurementDetailView: View {
                         HStack {
                             Label("Stress Level", systemImage: "brain.head.profile")
                             Spacer()
-                            Text(stressDisplayText(for: stress))
-                                .fontWeight(.medium)
-                                .foregroundStyle(stressColor(for: stress))
+                            if let estimate = entry.stressEstimate {
+                                Text(estimate.percentage / 100, format: .percent.precision(.fractionLength(0...1)))
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(estimate.band.color)
+                            } else {
+                                Text(Double(stress) / 100, format: .percent.precision(.fractionLength(0)))
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(StressBand(percentage: Double(stress)).color)
+                            }
                         }
                     }
                 }
 
-                if let explanation = entry.stressExplanation {
-                    Section("AI Analysis") {
+                if let estimate = entry.stressEstimate {
+                    Section("Stress Explanation") {
+                        StressExplanationView(estimate: estimate, explanation: entry.stressExplanation)
+                    }
+                } else if let explanation = entry.stressExplanation {
+                    Section("Saved Explanation") {
                         Text(explanation)
                     }
                 }
@@ -965,16 +970,6 @@ private struct MeasurementDetailView: View {
         }
     }
     
-    private func stressColor(for pct: Int) -> Color {
-        if pct >= 70 { return .red }
-        if pct >= 40 { return .orange }
-        return .green
-    }
-
-    private func stressDisplayText(for pct: Int) -> String {
-        "\(pct)% stressed"
-    }
-
     private func activityStateIcon(for state: MeasurementState) -> String {
         switch state {
         case .resting: return "bed.double.fill"

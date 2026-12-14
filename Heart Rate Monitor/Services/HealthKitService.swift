@@ -1,8 +1,3 @@
-//
-//  HealthKitService.swift
-//  Heart Rate Monitor
-//
-
 import Foundation
 import HealthKit
 

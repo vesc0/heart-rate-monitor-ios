@@ -1,10 +1,3 @@
-//
-//  CameraPreview.swift
-//  Heart Rate Monitor
-//
-//  Created by Vesco on 9/3/25.
-//
-
 import SwiftUI
 import AVFoundation
 

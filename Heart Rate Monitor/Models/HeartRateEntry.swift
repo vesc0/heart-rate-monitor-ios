@@ -1,10 +1,3 @@
-//
-//  HeartrateEntry.swift
-//  Heart Rate Monitor
-//
-//  Created by Vesco on 9/2/25.
-//
-
 import Foundation
 
 enum MeasurementState: String, CaseIterable, Codable, Identifiable {
@@ -81,6 +74,7 @@ struct HeartRateEntry: Identifiable, Codable, Equatable {
     let stressLevel: Int?
     let activityState: MeasurementState?
     let stressExplanation: String?
+    let stressEstimate: StressEstimate?
 
     // convenience initializer for new entries
     init(
@@ -89,17 +83,19 @@ struct HeartRateEntry: Identifiable, Codable, Equatable {
         id: UUID = UUID(),
         stressLevel: Int? = nil,
         activityState: MeasurementState? = nil,
-        stressExplanation: String? = nil
+        stressExplanation: String? = nil,
+        stressEstimate: StressEstimate? = nil
     ) {
         self.id = id
         self.bpm = bpm
         self.date = date
-        self.stressLevel = stressLevel
+        self.stressLevel = stressEstimate?.score ?? stressLevel
         self.activityState = activityState
         self.stressExplanation = stressExplanation
+        self.stressEstimate = stressEstimate
     }
 
-    private enum CodingKeys: String, CodingKey { case id, bpm, date, stressLevel, activityState, stressExplanation }
+    private enum CodingKeys: String, CodingKey { case id, bpm, date, stressLevel, activityState, stressExplanation, stressEstimate }
 
     // custom decode to keep compatibility if older entries lack stressLevel/activityState
     init(from decoder: Decoder) throws {
@@ -107,7 +103,8 @@ struct HeartRateEntry: Identifiable, Codable, Equatable {
         bpm = try c.decode(Int.self, forKey: .bpm)
         date = try c.decode(Date.self, forKey: .date)
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
-        stressLevel = try? c.decode(Int.self, forKey: .stressLevel)
+        stressEstimate = try? c.decode(StressEstimate.self, forKey: .stressEstimate)
+        stressLevel = stressEstimate?.score ?? (try? c.decode(Int.self, forKey: .stressLevel))
         if let rawState = try? c.decode(String.self, forKey: .activityState) {
             activityState = MeasurementState(rawValue: rawState.lowercased())
         } else {

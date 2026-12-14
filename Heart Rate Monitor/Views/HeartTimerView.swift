@@ -4,15 +4,13 @@ struct HeartTimerView: View {
     let heartScale: CGFloat
     let secondsLeft: Int
     let totalSeconds: Int
-    // Bigger default size
     var heartSize: CGFloat = 160
     let color: Color
     var showHeart: Bool = true
     var heartIconScale: CGFloat = 1.0
-    
-    // Bigger gap and thicker ring for balance
-    private let ringInset: CGFloat = 72   // was 48
-    private let ringLineWidth: CGFloat = 14 // was 12
+
+    private let ringInset: CGFloat = 72
+    private let ringLineWidth: CGFloat = 14
     
     private var progress: CGFloat {
         guard totalSeconds > 0 else { return 0 }

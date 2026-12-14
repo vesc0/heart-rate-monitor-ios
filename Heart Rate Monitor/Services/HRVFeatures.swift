@@ -1,8 +1,3 @@
-//
-//  HRVFeatures.swift
-//  Heart Rate Monitor
-//
-
 import Foundation
 
 // Heart-rate variability features for the stress model. Deliberately a mirror of
@@ -35,9 +30,8 @@ enum HRVFeatures {
         (-2...2).map { i + $0 >= 0 && i + $0 < x.count ? x[i + $0] : 0 }.sorted()[2]
     }
 
-    // Build a StressPredictRequest from the collected RR intervals.
     // Feature vector for one measurement window, or nil when too few beats survive.
-    static func compute(rrMilliseconds rr0: [Double]) -> StressPredictRequest? {
+    static func compute(rrMilliseconds rr0: [Double]) -> HRVMeasurement? {
         let (rr, adjacent) = cleanRR(rr0)
         guard rr.count >= 30 else { return nil }
 
@@ -80,7 +74,7 @@ enum HRVFeatures {
         let sd2: Double = sd2Sq > 0 ? sqrt(sd2Sq) : 0
         let sdRatio: Double = sd1 > 0 ? sd2 / sd1 : 0
 
-        return StressPredictRequest(
+        return HRVMeasurement(
             sdnn:       sdnn,
             medianRR:   medianRR,
             cvRR:       cvRR,

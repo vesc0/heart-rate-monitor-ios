@@ -1,10 +1,3 @@
-//
-//  HeartRateViewModel.swift
-//  Heart Rate Monitor
-//
-//  Created by Vesco on 9/2/25.
-//
-
 import Foundation
 import SwiftUI
 
@@ -14,9 +7,10 @@ class HeartRateViewModel: ObservableObject {
     @Published var currentBPM: Int? = nil
     @Published var heartScale: CGFloat = 1.0
     @Published var secondsLeft: Int = 0
-    @Published var log: [HeartRateEntry] = []
+    @Published private(set) var log: [HeartRateEntry] = []
+    @Published var historyError: String?
     @Published var canShowBPM: Bool = false
-    @Published var isAppleHealthSyncEnabled: Bool = true
+    @Published private(set) var isAppleHealthSyncEnabled: Bool
 
     // Taps & computation
     private var tapTimes: [Date] = []
@@ -43,20 +37,15 @@ class HeartRateViewModel: ObservableObject {
 
     private let beatHaptic = UIImpactFeedbackGenerator(style: .medium)
 
-    // Persistence
-    private let saveKey = "HeartRateLog"
-    private let pendingCreatesKey = "HeartRateLog.pendingCreates"
-    private let pendingDeletesKey = "HeartRateLog.pendingDeletes"
+    private let historyStore = MeasurementStore()
+    private var hasLoadedHistory = false
     private let healthSyncEnabledKey = "AppleHealthSyncEnabled"
-
-    // Outbox: work the server has not acknowledged yet, retried on every refresh.
-    private var pendingCreates: Set<UUID> = []
-    private var pendingDeletes: Set<UUID> = []
-    private var isFlushing = false
-    private let api = APIService.shared
     private let healthKit = HealthKitService.shared
 
-    init() { loadData() }
+    init() {
+        isAppleHealthSyncEnabled = UserDefaults.standard.bool(forKey: healthSyncEnabledKey)
+        _ = loadHistoryIfNeeded()
+    }
 
     // MARK: - Session
     func startSession() {
@@ -195,19 +184,16 @@ class HeartRateViewModel: ObservableObject {
         bpmRevealTimer?.invalidate(); bpmRevealTimer = nil
     }
 
-    // MARK: - Persistence (local cache + remote API)
+    // MARK: - Persistence
 
-    // Insert a new entry locally and sync to the server.
-    func addEntry(_ entry: HeartRateEntry) {
-        log.insert(entry, at: 0)
-        pendingCreates.insert(entry.id)
-        saveLocal()
-        flush()
+    func addEntry(_ entry: HeartRateEntry) -> Bool {
+        guard loadHistoryIfNeeded(), persist([entry] + log) else { return false }
         if isAppleHealthSyncEnabled {
             Task {
                 _ = await healthKit.saveHeartRate(bpm: entry.bpm, at: entry.date, id: entry.id)
             }
         }
+        return true
     }
 
     func setAppleHealthSyncEnabled(_ enabled: Bool) {
@@ -242,159 +228,39 @@ class HeartRateViewModel: ObservableObject {
         return AppleHealthExportResult(exportedCount: exported, failedCount: failed, totalCount: snapshot.count)
     }
 
-    // Delete entries by their IDs (locally + remote).
     func deleteEntries(ids: Set<UUID>) {
-        log.removeAll { ids.contains($0.id) }
-        // Entries the server never received just disappear; there is nothing to delete.
-        pendingDeletes.formUnion(ids.subtracting(pendingCreates))
-        pendingCreates.subtract(ids)
-        saveLocal()
-        flush()
+        guard loadHistoryIfNeeded() else { return }
+        _ = persist(log.filter { !ids.contains($0.id) })
     }
 
-    // Update a single existing entry locally and sync the latest value to the server.
-    func updateEntry(_ entry: HeartRateEntry) {
-        guard let idx = log.firstIndex(where: { $0.id == entry.id }) else { return }
-        log[idx] = entry
-        pendingCreates.insert(entry.id)
-        saveLocal()
-        flush()
+    #if DEBUG
+    func seedDemoEntries(_ entries: [HeartRateEntry]) {
+        guard loadHistoryIfNeeded(), log.isEmpty else { return }
+        _ = persist(entries)
     }
+    #endif
 
-    // Persist the current log and outbox to UserDefaults (local cache only).
-    func saveLocal() {
-        let defaults = UserDefaults.standard
-        if let encoded = try? JSONEncoder().encode(log) {
-            defaults.set(encoded, forKey: saveKey)
-        }
-        defaults.set(pendingCreates.map(\.uuidString), forKey: pendingCreatesKey)
-        defaults.set(pendingDeletes.map(\.uuidString), forKey: pendingDeletesKey)
-    }
-
-    // Legacy alias kept for callers that only need a local write (e.g. demo seed).
-    func saveData() { saveLocal() }
-
-    // Clear all local data (used on sign-out to prevent data leakage between accounts).
-    func clearForLogout() {
-        log.removeAll()
-        pendingCreates.removeAll()
-        pendingDeletes.removeAll()
-        [saveKey, pendingCreatesKey, pendingDeletesKey].forEach(UserDefaults.standard.removeObject(forKey:))
-    }
-
-    // Drain the outbox, then replace the cache with the server's view of the data.
-    func refreshFromServer() {
-        guard api.isAuthenticated else { return }
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.flushOutbox()
-            do {
-                var remote: [HeartRateEntryResponse] = []
-                var offset = 0
-                let pageSize = 500
-
-                while true {
-                    let page = try await api.fetchHeartRateEntries(limit: pageSize, offset: offset)
-                    remote.append(contentsOf: page)
-
-                    if page.count < pageSize {
-                        break
-                    }
-                    offset += pageSize
-                }
-
-                var merged: [UUID: HeartRateEntry] = [:]
-                for item in remote {
-                    guard let id = UUID(uuidString: item.id), !self.pendingDeletes.contains(id) else { continue }
-                    merged[id] = HeartRateEntry(
-                        bpm: item.bpm,
-                        date: item.recordedAt,
-                        id: id,
-                        stressLevel: item.stressLevel,
-                        activityState: item.activityState,
-                        stressExplanation: item.stressExplanation
-                    )
-                }
-                // Anything still queued has not reached the server, so keep the local copy.
-                for entry in self.log where self.pendingCreates.contains(entry.id) {
-                    merged[entry.id] = entry
-                }
-
-                self.log = merged.values.sorted { $0.date > $1.date }
-                self.saveLocal()
-            } catch {
-                // Keep local data on error; server refresh is best-effort
-            }
+    @discardableResult
+    func loadHistoryIfNeeded() -> Bool {
+        guard !hasLoadedHistory else { return true }
+        do {
+            log = try historyStore.load()
+            hasLoadedHistory = true
+            return true
+        } catch {
+            historyError = "Your saved measurements could not be opened. Try again when your device is unlocked."
+            return false
         }
     }
 
-    private func loadData() {
-        let defaults = UserDefaults.standard
-        if defaults.object(forKey: healthSyncEnabledKey) == nil {
-            isAppleHealthSyncEnabled = true
-        } else {
-            isAppleHealthSyncEnabled = defaults.bool(forKey: healthSyncEnabledKey)
+    private func persist(_ entries: [HeartRateEntry]) -> Bool {
+        do {
+            try historyStore.save(entries)
+            log = entries
+            return true
+        } catch {
+            historyError = "The change could not be saved on this device. Please try again."
+            return false
         }
-
-        // Load cached data from UserDefaults first (instant)
-        if let data = defaults.data(forKey: saveKey),
-           let decoded = try? JSONDecoder().decode([HeartRateEntry].self, from: data) {
-            log = decoded
-        }
-        pendingCreates = Self.storedIDs(defaults.stringArray(forKey: pendingCreatesKey))
-        pendingDeletes = Self.storedIDs(defaults.stringArray(forKey: pendingDeletesKey))
-
-        // Then try to refresh from the server in the background
-        refreshFromServer()
-    }
-
-    private static func storedIDs(_ raw: [String]?) -> Set<UUID> {
-        Set((raw ?? []).compactMap(UUID.init(uuidString:)))
-    }
-
-    // MARK: - Outbox
-
-    private func flush() {
-        Task { @MainActor [weak self] in await self?.flushOutbox() }
-    }
-
-    // Retries queued work. Anything that fails stays queued for the next attempt;
-    // anything the server rejects outright is dropped so it cannot block the queue.
-    @MainActor
-    private func flushOutbox() async {
-        guard api.isAuthenticated, !isFlushing else { return }
-        guard !pendingCreates.isEmpty || !pendingDeletes.isEmpty else { return }
-        isFlushing = true
-        defer { isFlushing = false }
-
-        if !pendingDeletes.isEmpty {
-            let ids = pendingDeletes
-            do {
-                try await api.deleteHeartRateEntries(ids: ids.map(\.uuidString))
-                pendingDeletes.subtract(ids)
-            } catch {
-                if Self.isRejected(error) { pendingDeletes.subtract(ids) }
-            }
-        }
-
-        for id in pendingCreates {
-            guard let entry = log.first(where: { $0.id == id }) else {
-                pendingCreates.remove(id)
-                continue
-            }
-            do {
-                try await api.createHeartRateEntry(entry)
-                pendingCreates.remove(id)
-            } catch {
-                if Self.isRejected(error) { pendingCreates.remove(id) }
-            }
-        }
-
-        saveLocal()
-    }
-
-    private static func isRejected(_ error: Error) -> Bool {
-        guard case .serverError(let code, _)? = error as? APIError else { return false }
-        return (400..<500).contains(code)
     }
 }

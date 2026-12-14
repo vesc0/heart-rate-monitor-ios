@@ -1,48 +1,58 @@
-//
-//  StressViewModel.swift
-//  Heart Rate Monitor
-//
-//  Created by Vesco on 3/1/26.
-//
-
 import Foundation
 
 // A 60-second window, long enough for the frequency-domain HRV features the
 // stress model expects.
 final class StressViewModel: PPGMeasurementViewModel {
+    @Published private(set) var stressResult: StressEstimate?
+    @Published private(set) var explanation: String?
+    @Published private(set) var isPredicting = false
+    @Published private(set) var isWritingExplanation = false
 
-    // Populated once the API responds.
-    @Published var stressResult: StressPredictResponse?
-    @Published var isPredicting = false
-
-    private let api = APIService.shared
+    private var analysisTask: Task<Void, Never>?
 
     init() { super.init(measureDuration: 60) }
 
+    deinit { analysisTask?.cancel() }
+
     override func reset() {
+        analysisTask?.cancel()
+        analysisTask = nil
         super.reset()
         stressResult = nil
+        explanation = nil
         isPredicting = false
+        isWritingExplanation = false
     }
 
-    // MARK: - Stress prediction
+    func dismissResult() {
+        reset()
+        phase = .idle
+    }
 
     override func measurementDidFinish() {
-        guard let features = HRVFeatures.compute(rrMilliseconds: intervals.map { $0 * 1000.0 }) else {
-            errorMessage = "Not enough beats to analyze. Try again."
-            return
-        }
-
+        let rr = intervals.map { $0 * 1000 }
         isPredicting = true
-        Task { @MainActor [weak self] in
-            guard let self else { return }
+        analysisTask = Task { @MainActor [weak self] in
+            let estimate: StressEstimate
             do {
-                let result = try await self.api.predictStress(features: features)
-                self.stressResult = result
+                estimate = try await StressPredictor.shared.analyze(rrMilliseconds: rr)
             } catch {
-                self.errorMessage = "Prediction failed: \(error.localizedDescription)"
+                guard !Task.isCancelled else { return }
+                self?.errorMessage = error.localizedDescription
+                self?.isPredicting = false
+                return
             }
-            self.isPredicting = false
+
+            guard !Task.isCancelled else { return }
+            self?.stressResult = estimate
+            self?.isPredicting = false
+
+            guard AppleIntelligenceExplanation.isAvailable, !estimate.topContributions.isEmpty else { return }
+            self?.isWritingExplanation = true
+            let explanation = await AppleIntelligenceExplanation.generate(for: estimate)
+            guard !Task.isCancelled else { return }
+            self?.explanation = explanation
+            self?.isWritingExplanation = false
         }
     }
 }

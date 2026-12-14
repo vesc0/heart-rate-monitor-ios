@@ -1,8 +1,3 @@
-//
-//  PulseDetector.swift
-//  Heart Rate Monitor
-//
-
 import Foundation
 
 // Turns the camera's red-channel level into beats: EMA smoothing, a rolling

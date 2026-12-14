@@ -1,10 +1,3 @@
-//
-//  MeasurementView.swift
-//  Heart Rate Monitor
-//
-//  Created by Vesco on 3/3/26.
-//
-
 import SwiftUI
 import UIKit
 
@@ -148,7 +141,6 @@ struct MeasurementView: View {
 
 private struct StressContentView: View {
     @ObservedObject var vm: HeartRateViewModel
-    @EnvironmentObject private var auth: AuthViewModel
     @ObservedObject var stressVM: StressViewModel
     @State private var selectedState: MeasurementState? = nil
     let onStart: () -> Void
@@ -174,7 +166,7 @@ private struct StressContentView: View {
                             .font(.title2)
                             .fontWeight(.bold)
 
-                        Text("Place your fingertip over the camera and keep it still for 60 seconds. The app will analyse your heart-rate variability and predict whether you are stressed.")
+                        Text("Place your fingertip over the camera and keep it still for 60 seconds. The app estimates stress from changes in your pulse, right on this device.")
                             .multilineTextAlignment(.center)
                             .foregroundColor(.secondary)
                             .padding(.horizontal)
@@ -212,7 +204,12 @@ private struct StressContentView: View {
                             )
                         }
 
-                        if stressVM.canShowBPM, let bpm = stressVM.currentBPM {
+                        if let error = stressVM.errorMessage {
+                            Text(error)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                        } else if stressVM.canShowBPM, let bpm = stressVM.currentBPM {
                             Text("\(bpm) BPM")
                                 .font(.system(size: 42, weight: .bold))
                         } else {
@@ -226,67 +223,58 @@ private struct StressContentView: View {
                 } else if stressVM.phase == .finished {
                     ScrollView {
                         VStack(spacing: 20) {
-                        if let bpm = stressVM.currentBPM {
-                            Text("Heart Rate: \(bpm) BPM")
-                                .font(.title3)
-                                .foregroundColor(.secondary)
-
-                            MeasurementStatePromptCard(
-                                bpm: bpm,
-                                selectedState: $selectedState
-                            )
-                        }
-
-                        if stressVM.isPredicting {
-                            ProgressView("Analyzing…")
-                        } else if let result = stressVM.stressResult {
-                            let pct = result.stressLevelPct
-                            let color: Color = pct >= 70 ? .red : pct >= 40 ? .orange : .green
-                            let icon = pct >= 50 ? "exclamationmark.triangle.fill" : "checkmark.seal.fill"
-
-                            Image(systemName: icon)
-                                .font(.system(size: 56))
-                                .foregroundColor(color)
-
-                            Text(String(format: "%.0f%%", pct))
-                                .font(.system(size: 48, weight: .bold))
-                                .foregroundColor(color)
-
-                            Text(pct >= 70 ? "High Stress" : pct >= 40 ? "Moderate Stress" : "Low Stress")
-                                .font(.title3)
-                                .foregroundColor(color)
-                                
-                            if let explanation = result.explanation {
-                                Text(explanation)
-                                    .font(.callout)
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(16)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .fill(Color(.secondarySystemBackground))
-                                    )
-                                    .padding(.horizontal, 24)
+                            if let bpm = stressVM.currentBPM {
+                                Text("Heart Rate: \(bpm) BPM")
+                                    .font(.title3)
+                                    .foregroundStyle(.secondary)
                             }
-                        } else if let predictionError = stressVM.errorMessage,
-                                  stressVM.currentBPM != nil {
-                            Text(predictionError)
-                                .font(.footnote)
-                                .foregroundColor(.orange)
-                                .multilineTextAlignment(.center)
-                        }
 
-                        Button {
-                            saveFinishedStressMeasurement()
-                        } label: {
-                            Label("Save Measurement", systemImage: "checkmark")
-                                .measurementPrimaryButtonStyle()
+                            if stressVM.isPredicting {
+                                ProgressView("Analyzing on this device…")
+                            } else if let result = stressVM.stressResult {
+                                Text(result.percentage / 100, format: .percent.precision(.fractionLength(0...1)))
+                                    .font(.system(size: 48, weight: .bold))
+                                    .foregroundStyle(result.band.color)
+                                    .accessibilityAddTraits(.isHeader)
+
+                                Text("\(result.band.rawValue) estimated stress")
+                                    .font(.title3.weight(.semibold))
+
+                                StressExplanationView(estimate: result, explanation: stressVM.explanation)
+                                    .padding(16)
+                                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+
+                                if stressVM.isWritingExplanation {
+                                    ProgressView("Writing an Apple Intelligence explanation…")
+                                        .font(.footnote)
+                                }
+                            } else if let predictionError = stressVM.errorMessage {
+                                Text(predictionError)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+
+                            if let bpm = stressVM.currentBPM {
+                                MeasurementStatePromptCard(bpm: bpm, selectedState: $selectedState)
+
+                                Button(action: saveFinishedStressMeasurement) {
+                                    Label(
+                                        stressVM.stressResult == nil && !stressVM.isPredicting
+                                            ? "Save Heart Rate" : "Save Measurement",
+                                        systemImage: "checkmark"
+                                    )
+                                    .measurementPrimaryButtonStyle()
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(selectedState == nil || stressVM.isPredicting)
+                                .opacity(selectedState == nil || stressVM.isPredicting ? 0.55 : 1)
+                                .padding(.horizontal, 24)
+                            }
+
+                            Button("Measure Again", action: stressVM.dismissResult)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(selectedState == nil || stressVM.currentBPM == nil || stressVM.isPredicting)
-                        .opacity((selectedState == nil || stressVM.currentBPM == nil || stressVM.isPredicting) ? 0.55 : 1)
-                        .padding(.horizontal, 64)
-                        }
+                        .padding(.horizontal, 24)
                         .padding(.vertical, 24)
                         .frame(maxWidth: .infinity, minHeight: 400)
                     }
@@ -327,18 +315,16 @@ private struct StressContentView: View {
 
     private func saveFinishedStressMeasurement() {
         guard let bpm = stressVM.currentBPM, let state = selectedState else { return }
-        let stress = stressVM.stressResult.map { Int($0.stressLevelPct.rounded()) }
-        let explanation = stressVM.stressResult?.explanation
         let entry = HeartRateEntry(
             bpm: bpm,
             date: Date(),
-            stressLevel: stress,
             activityState: state,
-            stressExplanation: explanation,
+            stressExplanation: stressVM.explanation,
+            stressEstimate: stressVM.stressResult
         )
-        vm.addEntry(entry)
+        guard vm.addEntry(entry) else { return }
         selectedState = nil
-        stressVM.phase = .idle
+        stressVM.dismissResult()
     }
 }
 
@@ -474,7 +460,7 @@ private struct TapContentView: View {
     private func saveFinishedTapMeasurement(bpm: Int) {
         guard let state = selectedState else { return }
         let entry = HeartRateEntry(bpm: bpm, date: Date(), activityState: state)
-        vm.addEntry(entry)
+        guard vm.addEntry(entry) else { return }
         selectedState = nil
         vm.startNewSession()
     }
@@ -632,7 +618,7 @@ private struct CameraContentView: View {
     private func saveFinishedCameraMeasurement(bpm: Int) {
         guard let state = selectedState else { return }
         let entry = HeartRateEntry(bpm: bpm, date: Date(), activityState: state)
-        vm.addEntry(entry)
+        guard vm.addEntry(entry) else { return }
         selectedState = nil
         autoVM.phase = .idle
     }

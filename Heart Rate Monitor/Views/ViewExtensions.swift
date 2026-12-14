@@ -1,8 +1,3 @@
-//
-//  ViewExtensions.swift
-//  Heart Rate Monitor
-//
-
 import SwiftUI
 import UIKit
 

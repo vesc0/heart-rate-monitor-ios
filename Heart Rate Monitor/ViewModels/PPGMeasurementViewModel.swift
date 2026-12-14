@@ -1,8 +1,3 @@
-//
-//  PPGMeasurementViewModel.swift
-//  Heart Rate Monitor
-//
-
 import AVFoundation
 import SwiftUI
 

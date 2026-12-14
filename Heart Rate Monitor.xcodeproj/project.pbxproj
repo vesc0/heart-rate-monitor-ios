@@ -18,8 +18,6 @@
 
 /* Begin PBXFileReference section */
 		3C1AB2B82E652C84007C169F /* Heart Rate Monitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Heart Rate Monitor.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		3CA1C0F12E652C84007C169F /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
-		3CA1C0F22E652C84007C169F /* Config.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.example.xcconfig; sourceTree = "<group>"; };
 		3CA1D0002E652C84007C169F /* Heart Rate MonitorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Heart Rate MonitorTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -57,8 +55,6 @@
 		3C1AB2AF2E652C84007C169F = {
 			isa = PBXGroup;
 			children = (
-				3CA1C0F12E652C84007C169F /* Config.xcconfig */,
-				3CA1C0F22E652C84007C169F /* Config.example.xcconfig */,
 				3C1AB2BA2E652C84007C169F /* Heart Rate Monitor */,
 				3CA1D0012E652C84007C169F /* Heart Rate MonitorTests */,
 				3C1AB2B92E652C84007C169F /* Products */,
@@ -81,7 +77,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 3C1AB2C32E652C85007C169F /* Build configuration list for PBXNativeTarget "Heart Rate Monitor" */;
 			buildPhases = (
-				3CA1C0F32E652C84007C169F /* Check API_BASE_URL */,
 				3C1AB2B42E652C84007C169F /* Sources */,
 				3C1AB2B52E652C84007C169F /* Frameworks */,
 				3C1AB2B62E652C84007C169F /* Resources */,
@@ -184,28 +179,6 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-/* Begin PBXShellScriptBuildPhase section */
-		3CA1C0F32E652C84007C169F /* Check API_BASE_URL */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Check API_BASE_URL";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "if [ -z \"$API_BASE_URL\" ]; then echo \"error: API_BASE_URL is empty. Copy Config.example.xcconfig to Config.xcconfig and set it.\"; exit 1; fi\n";
-		};
-/* End PBXShellScriptBuildPhase section */
-
 /* Begin PBXSourcesBuildPhase section */
 		3C1AB2B42E652C84007C169F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -234,7 +207,6 @@
 /* Begin XCBuildConfiguration section */
 		3C1AB2C12E652C85007C169F /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 3CA1C0F12E652C84007C169F /* Config.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -300,7 +272,6 @@
 		};
 		3C1AB2C22E652C85007C169F /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 3CA1C0F12E652C84007C169F /* Config.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -369,12 +340,10 @@
 				DEVELOPMENT_TEAM = XVUN5CYHJC;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Heart-Rate-Monitor-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "HR Monitor";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Heart Rate Monitor uses the camera to estimate heart rate and stress during measurement sessions.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Heart Rate Monitor writes your measured heart rate values to the Health app when you grant permission.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Heart Rate Monitor needs access to your local network to sync heart rate data with the server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -386,7 +355,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.vesco.Heart-Rate-Monitor-1";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.vesco.Heart-Rate-Monitor.OnDevice";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -407,12 +376,10 @@
 				DEVELOPMENT_TEAM = XVUN5CYHJC;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "Heart-Rate-Monitor-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "HR Monitor";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Heart Rate Monitor uses the camera to estimate heart rate and stress during measurement sessions.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Heart Rate Monitor writes your measured heart rate values to the Health app when you grant permission.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Heart Rate Monitor needs access to your local network to sync heart rate data with the server.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -424,7 +391,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.vesco.Heart-Rate-Monitor-1";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.vesco.Heart-Rate-Monitor.OnDevice";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;

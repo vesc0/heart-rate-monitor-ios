@@ -1,163 +1,31 @@
-# Heart Rate Monitor
+# HR Monitor on device
 
-An iOS app for measuring:
-- Heart Rate — manually by tapping, or automatically using the camera + flash.
-- Stress — using the camera + flash.
+HR Monitor measures heart rate by tap or by rear camera and estimates stress from a 60-second camera session. It runs on iOS 26 or later. Build with Xcode 26 or later, and use an iPhone with a rear camera and flash for camera measurements.
 
-## Disclaimer
+Open `Heart Rate Monitor.xcodeproj`, select the **Heart Rate Monitor** scheme, and run the app. For a physical iPhone, select your signing team in Xcode if needed. The offline build uses `com.vesco.Heart-Rate-Monitor.OnDevice`, which lets it run alongside the original app with its own measurement history.
 
-This is not a medical app. It is intended for entertainment and educational purposes only.
+## Using the app
 
-## Contents
+- **Measure** offers a tap session, a short camera session for BPM, and a longer camera session for stress. The stress result shows a percentage, a Low, Moderate, or High label, and the features that raised or lowered the estimate.
+- **Stats** shows saved measurements and trends. Open a stress measurement to revisit its explanation and SHAP values.
+- **Settings** controls the theme and optional Apple Health export. Apple Health receives BPM and timestamps with permission. The app's measurement history lives in protected local storage and is excluded from device backups.
+- There are no accounts or profile fields. The trained model uses 19 features derived from beat timing, and the activity label you select is used in history.
 
-- [Features](#features) 
-- [Tech Stack](#tech-stack)  
-- [Getting Started](#getting-started)
-- [Usage](#usage)
-- [Project Architecture](#project-architecture)   
-- [Related Projects](#related-projects)  
-- [Screenshots](#screenshots)  
+Stress scores are wellness estimates. The model was trained on chest ECG data in a lab protocol, while the app measures pulse timing from the camera.
 
-##  Features
+## How stress estimation works
 
-- **Manual Mode**: Tap in rhythm with your pulse to record heart rate.
-- **Automatic Mode**: Place your finger over the rear camera. The app detects your pulse by analyzing subtle color changes.
-- **Stress**: Place your finger over the rear camera for 60 seconds. The app computes HRV features on the device and sends them to the API, where an ML model returns a stress level and a short written explanation.
-- **Stats**: View your past sessions, delete entries, see your average heart rate and stress level, and monthly trends.
-- **Profile**: Log in or sign up to sync measurements, edit personal data, or delete your account.
-- **Apple Health**: Optionally save heart rate results to Apple Health.
+`HRVFeatures.swift` extracts the same 19 features as the training pipeline. `StressForest.plist` bundles the original fitted scaler and 200-tree random forest. Swift traverses the same trees as the server did and computes path-dependent TreeSHAP from their weighted training counts. The app shows the six largest visible contributions in percentage points.
 
-##  Tech Stack
+When Apple Intelligence is available, the app asks the [on-device Foundation Model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) to put the strongest influences into plain language. The score, contributors, and generic explanation are available immediately. If the app saves the result while the text is still being generated, the saved entry has the generic explanation.
 
-- **SwiftUI + MVVM**: Clean separation of UI (`Views`) and logic (`ViewModels`).
-- **Auth + Profile Sync**: Profile data is fetched and updated through the app API.
-- **Persistence**: Measurements are cached in `UserDefaults` with `Codable` and synced to the API; changes made offline are queued and retried. The session token is stored in the Keychain.
-- **HRV features**: `HRVFeatures.swift` mirrors the training pipeline's feature extraction, and unit tests pin the two together.
-- **Auto Mode**:
-  - Uses `AVCaptureSession` for real-time camera capture.
-  - Processes pixel data to estimate heart rate via red-channel intensity.
-  - Enables flash/torch to enhance measurement accuracy.
-- Built with **Xcode**. The iOS app uses Apple frameworks only.
+## Model updates and tests
 
-##  Getting Started
+The bundled model was exported from `HeartRateMonitorAPI/ml_models/all_artifacts.joblib`, SHA-256 `1b9afedb61cc01f5c5840c034429a2d3c26e93c30d1d809cd038785252021df6`. The training repository contains the same artifact. To regenerate the bundle and the synthetic Python reference cases, use the trusted artifact and an environment with compatible versions of scikit-learn, joblib, NumPy, and SHAP.
 
-**Prerequisites**:
-- Xcode 26+
-- iOS 26+
-- A running [heart-rate-monitor-api](https://github.com/vesc0/heart-rate-monitor-api) for accounts and stress analysis
-
-**Setup**:
 ```bash
-git clone https://github.com/vesc0/Heart-Rate-Monitor.git
-cd "Heart Rate Monitor"
-cp Config.example.xcconfig Config.xcconfig
-open "Heart Rate Monitor.xcodeproj"
+python tools/export_stress_forest.py ../HeartRateMonitorAPI/ml_models/all_artifacts.joblib \
+  --reference-cases 'Heart Rate MonitorTests/StressReferenceCases.json'
 ```
 
-Set `API_BASE_URL` in `Config.xcconfig` to your API host; the file explains the format. The app will not launch without it.
-
-**Run**:
-- Select your target (or simulator). Camera measurements need a physical device.
-- Hit ⌘R to build and launch, or ⌘U to run the unit tests.
-
-##  Usage
-
-1. On the **Welcome** screen, the app prompts for camera permission on first use.
-2. Select the **Measure** tab, then choose **Heart Rate** or **Stress**.
-3. In **Heart Rate**, choose **Tap** or **Camera** mode:
-  - Tap: tap “Start Tap Session”, then tap the heart icon in rhythm with your pulse.
-  - Camera: tap “Start Camera Session”, cover the rear camera lens, and wait a few seconds.
-4. In **Stress**, tap “Start Stress Session”, keep your finger on the camera for 60 seconds, and view the prediction.
-5. View results in **Stats** — delete entries, check average heart rate and stress level, and view monthly trends.
-6. Log in or sign up in **Profile**, then manage your profile details.
-7. In **Settings**, you can change the app theme color and configure saving to Apple Health.
-
-##  Project Architecture
-
-```text
-Heart Rate Monitor/
-├── Heart Rate Monitor/
-│   ├── Models/
-│   │   ├── HeartRateEntry.swift
-│   │   └── SessionPhase.swift
-│   ├── Services/
-│   │   ├── APIService.swift
-│   │   ├── HealthKitService.swift
-│   │   ├── HRVFeatures.swift
-│   │   ├── Keychain.swift
-│   │   ├── PPGCaptureSession.swift
-│   │   └── PulseDetector.swift
-│   ├── ViewModels/
-│   │   ├── AuthViewModel.swift
-│   │   ├── AutoHeartRateViewModel.swift
-│   │   ├── HeartRateViewModel.swift
-│   │   ├── PPGMeasurementViewModel.swift
-│   │   └── StressViewModel.swift
-│   ├── Views/
-│   │   ├── CameraPreview.swift
-│   │   ├── ContentView.swift
-│   │   ├── MeasurementView.swift
-│   │   ├── HeartTimerView.swift
-│   │   ├── HistoryView.swift
-│   │   ├── LoginView.swift
-│   │   ├── ProfileView.swift
-│   │   ├── SettingsView.swift
-│   │   ├── SignUpView.swift
-│   │   ├── WelcomeView.swift
-│   │   └── ViewExtensions.swift
-├── Heart Rate MonitorTests/
-│   └── HRVFeaturesTests.swift
-├── Heart Rate Monitor.xcodeproj/
-├── Config.example.xcconfig
-├── Heart-Rate-Monitor-Info.plist
-├── README.md
-└── screenshots/
-```
-
-## Related Projects
-
-- [heart-rate-monitor-api](https://github.com/vesc0/heart-rate-monitor-api) — the backend API this app talks to. Handles auth, profiles, heart rate records, and stress inference. Run it locally if you want to use the app's account and stress features.
-- [heart-rate-monitor-ml](https://github.com/vesc0/heart-rate-monitor-ml) — trains the stress classifier served by the API, from 60-second windows of beat-to-beat intervals (WESAD dataset).
-- [heart-rate-monitor-android](https://github.com/vesc0/heart-rate-monitor-android) — the Android version of this app.
-
-## Screenshots
-
-<p align="center">
-  <img src="screenshots/welcome.png" alt="welcome" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/measurement-hr.png" alt="measurement-hr" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/hr-camera.png" alt="hr-camera" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/measurement-stress.png" alt="measurement-stress" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/stress-result.png" alt="stress-result" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/stats-hr.png" alt="stats-hr" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/stats-stress.png" alt="stats-stress" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/login.png" alt="login" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/profile.png" alt="profile" width="300">
-</p>
-
-<p align="center">
-  <img src="screenshots/settings.png" alt="settings" width="300">
-</p>
+Run the tests with **Product → Test** in Xcode. They check HRV feature parity with the training pipeline, prediction and per-feature TreeSHAP parity with Python, and migration and reload of measurement history.
